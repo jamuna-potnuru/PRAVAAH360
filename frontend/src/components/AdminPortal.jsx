@@ -32,10 +32,18 @@ const STATUS_BADGE = {
 
 export default function AdminPortal() {
   const { t } = useLanguage();
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("pravaah_admin_user");
+      return saved && localStorage.getItem("pravaah_admin_token") ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [empCode, setEmpCode] = useState("ADMIN-01");
   const [password, setPassword] = useState("pravaah@admin");
   const [authError, setAuthError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
   const [tab, setTab] = useState("map");
 
   const [locations, setLocations] = useState([]);
@@ -169,14 +177,26 @@ export default function AdminPortal() {
   async function handleLogin(e) {
     e.preventDefault();
     setAuthError("");
+    setSigningIn(true);
     try {
       const res = await api.login(empCode, password);
       localStorage.setItem("pravaah_token", res.access_token);
+      localStorage.setItem("pravaah_admin_token", res.access_token);
+      localStorage.setItem("pravaah_admin_user", JSON.stringify(res.user));
       setUser(res.user);
       await refreshAll(true);
     } catch (err) {
       setAuthError(err.message);
+    } finally {
+      setSigningIn(false);
     }
+  }
+
+  function handleLogout() {
+    localStorage.removeItem("pravaah_admin_token");
+    localStorage.removeItem("pravaah_admin_user");
+    localStorage.removeItem("pravaah_token");
+    setUser(null);
   }
 
   async function handleRunForecast() {
@@ -275,8 +295,11 @@ export default function AdminPortal() {
             placeholder="Password"
           />
           {authError && <p className="text-xs text-rose-600">{authError}</p>}
-          <button className="w-full bg-sky-600 hover:bg-sky-700 text-white font-semibold py-2.5 rounded-xl transition">
-            {t("enterControlRoom")}
+          <button
+            disabled={signingIn}
+            className="w-full bg-sky-600 hover:bg-sky-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl transition"
+          >
+            {signingIn ? "Signing in..." : t("enterControlRoom")}
           </button>
         </form>
       </main>
@@ -300,13 +323,21 @@ export default function AdminPortal() {
     <div className="flex-1 flex flex-col lg:flex-row max-w-[1440px] w-full mx-auto">
       {/* Left Navigation Sidebar */}
       <aside className="lg:w-64 bg-white border-b lg:border-b-0 lg:border-r border-slate-200 p-4 space-y-4 shrink-0">
-        <div className="px-2">
-          <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t("controlRoom")}</p>
-          <p className="text-sm font-bold text-slate-900 mt-0.5">{user.full_name}</p>
-          <p className="text-xs text-emerald-700 font-medium">{user.role} • {user.employee_code}</p>
+        <div className="px-2 flex items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">{t("controlRoom")}</p>
+            <p className="text-sm font-bold text-slate-900 mt-0.5">{user.full_name}</p>
+            <p className="text-xs text-emerald-700 font-medium">{user.role} • {user.employee_code}</p>
+          </div>
+          <button
+            onClick={handleLogout}
+            className="text-xs font-medium text-slate-500 hover:text-rose-600 px-2 py-1 rounded-lg hover:bg-rose-50 transition"
+          >
+            Sign Out
+          </button>
         </div>
 
-        <nav className="flex lg:flex-col gap-1 overflow-x-auto pb-1">
+        <nav className="flex flex-wrap lg:flex-col gap-1.5 pb-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;

@@ -18,8 +18,16 @@ export default function ConductorPortal() {
   ];
   const [empCode, setEmpCode] = useState("CON-001");
   const [password, setPassword] = useState("pravaah@con");
-  const [user, setUser] = useState(null);
+  const [user, setUser] = useState(() => {
+    try {
+      const saved = localStorage.getItem("pravaah_conductor_user");
+      return saved && localStorage.getItem("pravaah_conductor_token") ? JSON.parse(saved) : null;
+    } catch {
+      return null;
+    }
+  });
   const [authError, setAuthError] = useState("");
+  const [signingIn, setSigningIn] = useState(false);
   const [trip, setTrip] = useState(null);
   const [locations, setLocations] = useState([]);
   const [waitingPax, setWaitingPax] = useState(80);
@@ -45,6 +53,14 @@ export default function ConductorPortal() {
   }
 
   useEffect(() => {
+    if (user) {
+      const tok = localStorage.getItem("pravaah_conductor_token");
+      if (tok) localStorage.setItem("pravaah_token", tok);
+      loadTripAndLocations();
+    }
+  }, [user]);
+
+  useEffect(() => {
     if (!user || !trip?.bus_id) return;
     const ws = new WebSocket(`${WS_BASE}/ws/bus/${trip.bus_id}`);
     ws.onmessage = (evt) => {
@@ -64,14 +80,27 @@ export default function ConductorPortal() {
   async function handleLogin(e) {
     e.preventDefault();
     setAuthError("");
+    setSigningIn(true);
     try {
       const res = await api.login(empCode, password);
       localStorage.setItem("pravaah_token", res.access_token);
+      localStorage.setItem("pravaah_conductor_token", res.access_token);
+      localStorage.setItem("pravaah_conductor_user", JSON.stringify(res.user));
       setUser(res.user);
       await loadTripAndLocations();
     } catch (err) {
       setAuthError(err.message);
+    } finally {
+      setSigningIn(false);
     }
+  }
+
+  function handleLogout() {
+    localStorage.removeItem("pravaah_conductor_token");
+    localStorage.removeItem("pravaah_conductor_user");
+    localStorage.removeItem("pravaah_token");
+    setUser(null);
+    setTrip(null);
   }
 
   async function setOccupancyStatus(occStatus) {
@@ -158,8 +187,11 @@ export default function ConductorPortal() {
             placeholder="Password"
           />
           {authError && <p className="text-xs text-rose-600">{authError}</p>}
-          <button className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 rounded-xl transition">
-            {t("signInBus")}
+          <button
+            disabled={signingIn}
+            className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold py-2.5 rounded-xl transition"
+          >
+            {signingIn ? "Signing in..." : t("signInBus")}
           </button>
         </form>
       </main>
@@ -170,6 +202,18 @@ export default function ConductorPortal() {
 
   return (
     <main className="flex-1 max-w-2xl w-full mx-auto p-4 sm:p-6 space-y-5">
+      <div className="flex items-center justify-between bg-white rounded-2xl border border-slate-200 px-4 py-3 shadow-sm">
+        <div>
+          <p className="text-sm font-bold text-slate-900">{user.full_name}</p>
+          <p className="text-xs text-emerald-700 font-medium">{user.role} • {user.employee_code}</p>
+        </div>
+        <button
+          onClick={handleLogout}
+          className="text-xs font-medium text-slate-500 hover:text-rose-600 px-2.5 py-1.5 rounded-lg hover:bg-rose-50 transition"
+        >
+          Sign Out
+        </button>
+      </div>
       {/* Real-time WebSocket Dispatch Alert */}
       {liveBanner && (
         <div className="bg-sky-50 text-sky-950 rounded-2xl p-4 shadow-sm border-2 border-sky-400 flex items-start gap-3">
